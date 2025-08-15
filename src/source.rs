@@ -1,19 +1,26 @@
-use nom::IResult;
+use nom::{IResult, error::Error};
 
-use crate::tokentools::scan_token;
 use crate::tokentools::*;
+
+#[derive(Debug)]
 pub enum Expr {
     Comparison {
-        left: Box<Elmt>,
+        left: Box<Expr>,
         op: CompareOp,
-        right: Box<Elmt>,
+        right: Box<Expr>,
     },
     Logical {
-        left: Box<Elmt>,
+        left: Box<Expr>,
         op: LogicalOp,
-        right: Box<Elmt>,
+        right: Box<Expr>,
     },
+    Not(Box<Expr>),
+    Identifier(String),
+    Number(f64),
+    String(String),
 }
+
+#[derive(Debug)]
 
 pub enum CompareOp {
     Eq,
@@ -24,6 +31,8 @@ pub enum CompareOp {
     Gte,
 }
 
+#[derive(Debug)]
+
 pub enum LogicalOp {
     And,
     Or,
@@ -31,7 +40,19 @@ pub enum LogicalOp {
 
 impl CompareOp {
     pub fn is_compare_op(input: &str) -> bool {
-        matches!(input, "=" | ">=" | "<=" | "=!")
+        matches!(input, "=" | ">" | "<" | ">=" | "<=" | "=!")
+    }
+    pub fn from_op_str(input: &str) -> Self {
+        match input {
+            "=" => CompareOp::Eq,
+            "!=" => CompareOp::Neq,
+            "<" => CompareOp::Lt,
+            "<=" => CompareOp::Lte,
+            ">" => CompareOp::Gt,
+            ">=" => CompareOp::Gte,
+
+            _ => CompareOp::Eq,
+        }
     }
 }
 
@@ -41,40 +62,42 @@ impl LogicalOp {
     }
 }
 
-pub enum Elmt {
-    Identifier(String),
-    Number(f64),
-    String(String),
-    Other(Box<Expr>),
+pub fn parse_expr(input: &str) -> IResult<&str, Box<Expr>> {
+    todo!()
 }
 
-pub fn parse_condition(mut input: &str) -> IResult<&str, Expr> {
-    while input.is_empty() {
-        let a = scan_token(input)?;
-        input = a.0;
+pub fn parse_compare(mut input: &str) -> IResult<&str, Box<Expr>> {
+    let a = scan_token(input)?;
+    let b = a.1.to_expr(a.0)?;
 
-        match a.1 {
-            Token::Number(_) => {}
-            Token::String(_) => {}
-            Token::Other(str_token) => {
-                if LogicalOp::is_logical_op(str_token) {
-                    todo!()
-                } else if CompareOp::is_compare_op(str_token) {
-                    todo!()
-                } else {
-                    todo!()
-                }
-            }
-        }
+    input = b.0;
+    if input.is_empty() {
+        return Ok(b);
     }
-    todo!()
-}
-pub fn parse_compare(input: &str) ->IResult<&str, Elmt>{
-    todo!()
-}
-pub fn parse_logic(input: &str) -> IResult<&str, Elmt> {
-    todo!()
-}
-pub fn parse_factor(input: &str) -> IResult<&str, Elmt> {
-    todo!()
+
+    let a = scan_token(input)?;
+
+    input = a.0;
+    match a.1 {
+        Token::Other(c) if CompareOp::is_compare_op(c) => {
+          
+            let d = parse_compare(input)?;
+
+            input = d.0;
+
+            Ok((
+                input,
+                Box::new(Expr::Comparison {
+                    left: (b.1),
+                    op: (CompareOp::from_op_str(c)),
+                    right: (d.1),
+                }),
+            ))
+        }
+
+        _ => Err(nom::Err::Error(Error::new(
+            input,
+            nom::error::ErrorKind::Digit,
+        ))),
+    }
 }

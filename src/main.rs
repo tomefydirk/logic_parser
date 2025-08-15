@@ -1,4 +1,4 @@
-use crate::tokentools::{scan_token};
+use crate::{source::parse_compare, tokentools::scan_token};
 
 mod source;
 mod tokentools;
@@ -6,6 +6,6 @@ mod tokentools;
 
 
 fn main() {
-    println!("{:?}", scan_token("or")); // Ok((" world", "hello123"))
-    println!("{:?}", scan_token("_abc42+1")); // Ok(("+1", "_abc42"))
+    println!("{:?}", parse_compare("name>g>2")); // Ok((" world", "hello123"))
+    //println!("{:?}", scan_token("2")); // Ok(("+1", "_abc42"))
 }
