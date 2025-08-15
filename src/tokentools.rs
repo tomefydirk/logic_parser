@@ -104,6 +104,8 @@ pub fn scan_other(input: &str) -> IResult<&str, Token> {
     let a = alt((
         tag("OR"),
         tag("AND"),
+        tag("or"),
+        tag("and"),
         tag("<="),
         tag(">="),
         tag("!="),
@@ -112,7 +114,7 @@ pub fn scan_other(input: &str) -> IResult<&str, Token> {
         tag(">"),
         tag("("),
         tag(")"),
-        space0,
+     
     ))
     .parse(input)?;
 
@@ -121,9 +123,8 @@ pub fn scan_other(input: &str) -> IResult<&str, Token> {
 }
 //scan_token :
 pub fn scan_token(input: &str) -> IResult<&str, Token> {
-    let a = alt((scan_float, scan_name, scan_string, scan_other)).parse(input)?;
-
-    Ok(a)
+    let a = alt((scan_float, scan_other, scan_name, scan_string)).parse(input.trim())?;
+    Ok((a.0.trim(),a.1))
 }
 
 impl Token<'_> {

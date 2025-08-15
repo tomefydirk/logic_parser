@@ -20,6 +20,12 @@ pub enum Expr {
     String(String),
 }
 
+impl Expr {
+    pub fn result_from_current(input: &str, current_expr: Box<Expr>) -> IResult<&str, Box<Expr>> {
+        IResult::Ok((input, current_expr))
+    }
+}
+
 #[derive(Debug)]
 
 pub enum CompareOp {
@@ -60,10 +66,57 @@ impl LogicalOp {
     pub fn is_logical_op(input: &str) -> bool {
         matches!(input, "OR" | "AND")
     }
+    pub fn from_op_str(input: &str) -> Self {
+        match input {
+            a if a.eq_ignore_ascii_case("or") => Self::Or,
+            b if b.eq_ignore_ascii_case("and") => Self::And,
+            _ => Self::Or,
+        }
+    }
+    pub fn box_logicalop_from(
+        left_box: Box<Expr>,
+        right_box: Box<Expr>,
+        operation: LogicalOp,
+    ) -> Box<Expr> {
+        Box::new(Expr::Logical {
+            left: left_box,
+            op: operation,
+            right: right_box,
+        })
+    }
 }
 
-pub fn parse_expr(input: &str) -> IResult<&str, Box<Expr>> {
-    todo!()
+pub fn parse_logical(input: &str) -> IResult<&str, Box<Expr>> {
+    let (mut input_rem, mut current_expr) = parse_compare(input)?;
+
+    if input_rem.starts_with(')') || input_rem.is_empty() {
+        return Expr::result_from_current(input_rem, current_expr);
+    }
+
+    loop {
+        let (next_input, token) = scan_token(input_rem)?;
+        match token {
+            Token::Other(a) if LogicalOp::is_logical_op(a) => {
+                let (after_rhs, rhs) = parse_compare(next_input)?;
+                current_expr =
+                    LogicalOp::box_logicalop_from(current_expr, rhs, LogicalOp::from_op_str(a));
+                input_rem = after_rhs;
+
+                println!("input_rem : {input_rem}");
+            }
+
+            a => {
+                println!("here :: {a:?}");
+                return Err(nom::Err::Error(Error::new(
+                    input,
+                    nom::error::ErrorKind::Digit,
+                )));
+            }
+        }
+        if input_rem.starts_with(')') || input_rem.is_empty() {
+            return Expr::result_from_current(input_rem, current_expr);
+        }
+    }
 }
 
 pub fn parse_compare(mut input: &str) -> IResult<&str, Box<Expr>> {
@@ -71,7 +124,7 @@ pub fn parse_compare(mut input: &str) -> IResult<&str, Box<Expr>> {
     let b = a.1.to_expr(a.0)?;
 
     input = b.0;
-    if input.is_empty() {
+    if input.is_empty() || input.starts_with("OR") || input.starts_with("AND"){
         return Ok(b);
     }
 
@@ -80,7 +133,6 @@ pub fn parse_compare(mut input: &str) -> IResult<&str, Box<Expr>> {
     input = a.0;
     match a.1 {
         Token::Other(c) if CompareOp::is_compare_op(c) => {
-          
             let d = parse_compare(input)?;
 
             input = d.0;
