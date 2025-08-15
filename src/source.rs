@@ -104,7 +104,6 @@ pub fn parse_logical(input: &str) -> IResult<&str, Box<Expr>> {
 
                 println!("input_rem : {input_rem}");
             }
-
             a => {
                 println!("here :: {a:?}");
                 return Err(nom::Err::Error(Error::new(
@@ -121,34 +120,61 @@ pub fn parse_logical(input: &str) -> IResult<&str, Box<Expr>> {
 
 pub fn parse_compare(mut input: &str) -> IResult<&str, Box<Expr>> {
     let a = scan_token(input)?;
-    let b = a.1.to_expr(a.0)?;
-
-    input = b.0;
-    if input.is_empty() || input.starts_with("OR") || input.starts_with("AND"){
-        return Ok(b);
-    }
-
-    let a = scan_token(input)?;
-
-    input = a.0;
     match a.1 {
-        Token::Other(c) if CompareOp::is_compare_op(c) => {
-            let d = parse_compare(input)?;
+        Token::Other("(") => {
+            parse_logical_factor(a.0)
+        },
 
-            input = d.0;
+        _ => {
+            let b = a.1.to_expr(a.0)?;
 
-            Ok((
-                input,
-                Box::new(Expr::Comparison {
-                    left: (b.1),
-                    op: (CompareOp::from_op_str(c)),
-                    right: (d.1),
-                }),
-            ))
+            input = b.0;
+            if input.is_empty()
+                || input.starts_with("OR")
+                || input.starts_with("AND")
+                || input.starts_with("or")
+                || input.starts_with("and")
+                || input.starts_with(")")
+            {
+                return Ok(b);
+            }
+
+            let a = scan_token(input)?;
+
+            input = a.0;
+            match a.1 {
+                Token::Other(c) if CompareOp::is_compare_op(c) => {
+                    let d = parse_compare(input)?;
+
+                    input = d.0;
+
+                    Ok((
+                        input,
+                        Box::new(Expr::Comparison {
+                            left: (b.1),
+                            op: (CompareOp::from_op_str(c)),
+                            right: (d.1),
+                        }),
+                    ))
+                }
+
+                _ => Err(nom::Err::Error(Error::new(
+                    input,
+                    nom::error::ErrorKind::Digit,
+                ))),
+            }
         }
+    }
+}
 
+pub fn parse_logical_factor(input: &str) -> IResult<&str, Box<Expr>> {
+    let (after_expr, expr) = parse_logical(input)?;
+    let (after_paren, token) = scan_token(after_expr)?;
+
+    match token {
+        Token::Other(")") => Expr::result_from_current(after_paren, expr),
         _ => Err(nom::Err::Error(Error::new(
-            input,
+            after_paren,
             nom::error::ErrorKind::Digit,
         ))),
     }

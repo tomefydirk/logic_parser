@@ -7,5 +7,5 @@ mod tokentools;
 
 fn main() {
   //  println!("{:?}", parse_compare("name > g > 2")); // Ok((" world", "hello123"))
-    println!("{:?}", parse_logical("name > \"name2\" AND name > 3 AND bogositude >=2 ")); // Ok(("+1", "_abc42"))
+    println!("{:?}", parse_logical("(field1>2) OR (field_2>3 AND field_3>4)")); // Ok(("+1", "_abc42"))
 }
