@@ -162,7 +162,7 @@ pub fn parse_compare(input: &str) -> IResult<&str, Box<Condition>> {
                 current = new_current.1;
                 new_input = new_current.0;
             }
-            q => {
+            _ => {
                 new_input=old_input;
                 break;
             }

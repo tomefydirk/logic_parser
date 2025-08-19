@@ -1,6 +1,6 @@
 // tokentools.rs
 use nom::branch::alt;
-use nom::bytes::complete::tag;
+use nom::bytes::complete::{tag, tag_no_case};
 use nom::character::complete::digit1;
 use nom::combinator::opt;
 use nom::error::Error;
@@ -107,10 +107,8 @@ pub fn scan_other(input: &str) -> IResult<&str, Token> {
         tag(">"),
         tag("("),
         tag(")"),
-        tag("OR"),
-        tag("AND"),
-        tag("or"),
-        tag("and"),
+        tag_no_case("or"),
+        tag_no_case("and")
     ))
     .parse(input)?;
 
