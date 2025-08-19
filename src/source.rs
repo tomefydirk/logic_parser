@@ -1,6 +1,6 @@
 use nom::{IResult, error::Error};
 
-use crate::tokentools::{self, *};
+use crate::tokentools::{*};
 
 #[derive(Debug, Clone)]
 pub enum Condition {
@@ -105,10 +105,8 @@ pub fn parse_logical(input: &str) -> IResult<&str, Box<Condition>> {
                     LogicalOp::from_op_str(a),
                 );
                 input_rem = after_rhs;
-                println!("input_rem : {input_rem}");
             }
             a => {
-                println!("token invalid :: {a:?}");
                 return Err(nom::Err::Error(Error::new(
                     input_rem,
                     nom::error::ErrorKind::Digit,
@@ -183,7 +181,6 @@ pub fn parse_logical_factor(input: &str) -> IResult<&str, Box<Condition>> {
     match token {
         Token::Other(")") => Condition::result_from_current(after_paren, condition),
         _ => {
-            println!("after_parens:{after_paren}");
             Err(nom::Err::Error(Error::new(
                 after_paren,
                 nom::error::ErrorKind::Digit,
