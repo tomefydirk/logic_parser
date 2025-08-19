@@ -1,28 +1,27 @@
 use nom::{IResult, error::Error};
 
-use crate::tokentools::*;
+use crate::tokentools::{self, *};
 
 #[derive(Debug)]
-pub enum Expr {
+pub enum Condition {
     Comparison {
-        left: Box<Expr>,
+        left: Box<Condition>,
         op: CompareOp,
-        right: Box<Expr>,
+        right: Box<Condition>,
     },
     Logical {
-        left: Box<Expr>,
+        left: Box<Condition>,
         op: LogicalOp,
-        right: Box<Expr>,
+        right: Box<Condition>,
     },
-    Not(Box<Expr>),
     Identifier(String),
     Number(f64),
     String(String),
 }
 
-impl Expr {
-    pub fn result_from_current(input: &str, current_expr: Box<Expr>) -> IResult<&str, Box<Expr>> {
-        IResult::Ok((input, current_expr))
+impl Condition {
+    pub fn result_from_current(input: &str, current_condition: Box<Condition>) -> IResult<&str, Box<Condition>> {
+        IResult::Ok((input, current_condition))
     }
 }
 
@@ -46,7 +45,7 @@ pub enum LogicalOp {
 
 impl CompareOp {
     pub fn is_compare_op(input: &str) -> bool {
-        matches!(input, "=" | ">" | "<" | ">=" | "<=" | "=!")
+        matches!(input, "=" | ">" | "<" | ">=" | "<=" | "!=")
     }
     pub fn from_op_str(input: &str) -> Self {
         match input {
@@ -59,6 +58,17 @@ impl CompareOp {
 
             _ => CompareOp::Eq,
         }
+    }
+    pub fn box_compareop_from(
+        left_box: Box<Condition>,
+        right_box: Box<Condition>,
+        operation: CompareOp,
+    ) -> Box<Condition> {
+        Box::new(Condition::Comparison {
+            left: left_box,
+            op: operation,
+            right: right_box,
+        })
     }
 }
 
@@ -74,11 +84,11 @@ impl LogicalOp {
         }
     }
     pub fn box_logicalop_from(
-        left_box: Box<Expr>,
-        right_box: Box<Expr>,
+        left_box: Box<Condition>,
+        right_box: Box<Condition>,
         operation: LogicalOp,
-    ) -> Box<Expr> {
-        Box::new(Expr::Logical {
+    ) -> Box<Condition> {
+        Box::new(Condition::Logical {
             left: left_box,
             op: operation,
             right: right_box,
@@ -86,11 +96,11 @@ impl LogicalOp {
     }
 }
 
-pub fn parse_logical(input: &str) -> IResult<&str, Box<Expr>> {
-    let (mut input_rem, mut current_expr) = parse_compare(input)?;
+pub fn parse_logical(input: &str) -> IResult<&str, Box<Condition>> {
+    let (mut input_rem, mut current_condition) = parse_compare(input)?;
 
     if input_rem.starts_with(')') || input_rem.is_empty() {
-        return Expr::result_from_current(input_rem, current_expr);
+        return Condition::result_from_current(input_rem, current_condition);
     }
 
     loop {
@@ -98,8 +108,8 @@ pub fn parse_logical(input: &str) -> IResult<&str, Box<Expr>> {
         match token {
             Token::Other(a) if LogicalOp::is_logical_op(a) => {
                 let (after_rhs, rhs) = parse_compare(next_input)?;
-                current_expr =
-                    LogicalOp::box_logicalop_from(current_expr, rhs, LogicalOp::from_op_str(a));
+                current_condition =
+                    LogicalOp::box_logicalop_from(current_condition, rhs, LogicalOp::from_op_str(a));
                 input_rem = after_rhs;
 
                 println!("input_rem : {input_rem}");
@@ -113,66 +123,49 @@ pub fn parse_logical(input: &str) -> IResult<&str, Box<Expr>> {
             }
         }
         if input_rem.starts_with(')') || input_rem.is_empty() {
-            return Expr::result_from_current(input_rem, current_expr);
+            return Condition::result_from_current(input_rem, current_condition);
         }
     }
 }
+pub fn parse_compare(mut input: &str) -> IResult<&str, Box<Condition>> {
+    let (new_input,mut token)=scan_token(input)?;
+    let a=Token::to_condition(&token, new_input)?;
+    println!("{:?}",a);
+    if input.is_empty() {
+        return Ok(a);
+    }
+    input=a.0;
+    (input,token)=scan_token(input)?;
+    match token {
+        Token::Other(op) if CompareOp::is_compare_op(op) =>{
+            (input,token)=scan_token(input)?;
+            println!("prochain input {} {token:?}",input);
+            let b=token.to_condition(input)?;
+            input=b.0;
+            let current=CompareOp::box_compareop_from(a.1, b.1,CompareOp::from_op_str(op));
+            if input.is_empty() {
+                Ok((input,current))
+            }else {
+                (input,token)=scan_token(input)?;
+                let c=parse_compare(input)?; 
+                input=c.0;
+                Ok((input, LogicalOp::box_logicalop_from(current, c.1, LogicalOp::from_op_str("AND")) ) ) 
+             
+            }
 
-pub fn parse_compare(mut input: &str) -> IResult<&str, Box<Expr>> {
-    let a = scan_token(input)?;
-    match a.1 {
-        Token::Other("(") => {
-            parse_logical_factor(a.0)
         },
-
-        _ => {
-            let b = a.1.to_expr(a.0)?;
-
-            input = b.0;
-            if input.is_empty()
-                || input.starts_with("OR")
-                || input.starts_with("AND")
-                || input.starts_with("or")
-                || input.starts_with("and")
-                || input.starts_with(")")
-            {
-                return Ok(b);
-            }
-
-            let a = scan_token(input)?;
-
-            input = a.0;
-            match a.1 {
-                Token::Other(c) if CompareOp::is_compare_op(c) => {
-                    let d = parse_compare(input)?;
-
-                    input = d.0;
-
-                    Ok((
-                        input,
-                        Box::new(Expr::Comparison {
-                            left: (b.1),
-                            op: (CompareOp::from_op_str(c)),
-                            right: (d.1),
-                        }),
-                    ))
-                }
-
-                _ => Err(nom::Err::Error(Error::new(
-                    input,
-                    nom::error::ErrorKind::Digit,
-                ))),
-            }
+        _=>{
+             Ok(a)
         }
     }
 }
 
-pub fn parse_logical_factor(input: &str) -> IResult<&str, Box<Expr>> {
-    let (after_expr, expr) = parse_logical(input)?;
-    let (after_paren, token) = scan_token(after_expr)?;
+pub fn parse_logical_factor(input: &str) -> IResult<&str, Box<Condition>> {
+    let (after_condition, condition) = parse_logical(input)?;
+    let (after_paren, token) = scan_token(after_condition)?;
 
     match token {
-        Token::Other(")") => Expr::result_from_current(after_paren, expr),
+        Token::Other(")") => Condition::result_from_current(after_paren, condition),
         _ => Err(nom::Err::Error(Error::new(
             after_paren,
             nom::error::ErrorKind::Digit,

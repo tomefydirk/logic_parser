@@ -1,11 +1,12 @@
+// tokentools.rs
 use nom::branch::alt;
 use nom::bytes::complete::tag;
-use nom::character::complete::{digit1, space0};
+use nom::character::complete::digit1;
 use nom::combinator::opt;
 use nom::error::Error;
 use nom::{IResult, Parser, bytes::complete::take_while1};
 
-use crate::source::Expr;
+use crate::source::Condition;
 
 fn is_ident_start(c: char) -> bool {
     c.is_alphabetic() || c == '_'
@@ -41,7 +42,8 @@ impl From<f64> for Token<'_> {
     }
 }
 
-//pub fn :
+// ----------- Parsers de tokens --------------
+
 pub fn tag_float(input: &str) -> IResult<&str, f64> {
     let (rest, first_part) = digit1(input)?;
     let (rest2, point) = opt(tag(".")).parse(rest)?;
@@ -65,7 +67,6 @@ pub fn tag_float(input: &str) -> IResult<&str, f64> {
 
 pub fn tag_name(input: &str) -> IResult<&str, String> {
     let (rest, first) = take_while1(is_ident_start)(input)?;
-
     let (rest, rest_chars) = opt(take_while1(is_ident_char)).parse(rest)?;
     match rest_chars {
         Some(val) => Ok((rest, format!("{}{}", first, val))),
@@ -79,33 +80,25 @@ pub fn tag_string(input: &str) -> IResult<&str, String> {
     let (rest, _) = tag("\"")(rest)?;
     Ok((rest, content.to_string()))
 }
-//other scan_token :
+
 pub fn scan_float(input: &str) -> IResult<&str, Token> {
     let a = tag_float(input)?;
-
-    let b: Token = a.1.into();
-    Ok((a.0, b))
+    Ok((a.0, Token::Number(a.1)))
 }
 
 pub fn scan_name(input: &str) -> IResult<&str, Token> {
     let a = tag_name(input)?;
-
-    let b: Token = Token::FieldName(a.1);
-    Ok((a.0, b))
+    Ok((a.0, Token::FieldName(a.1)))
 }
 
 pub fn scan_string(input: &str) -> IResult<&str, Token> {
     let a = tag_string(input)?;
-
-    let b: Token = a.1.into();
-    Ok((a.0, b))
+    Ok((a.0, Token::String(a.1)))
 }
+
 pub fn scan_other(input: &str) -> IResult<&str, Token> {
+    // IMPORTANT : ordre des tags (longs d'abord !)
     let a = alt((
-        tag("OR"),
-        tag("AND"),
-        tag("or"),
-        tag("and"),
         tag("<="),
         tag(">="),
         tag("!="),
@@ -114,27 +107,29 @@ pub fn scan_other(input: &str) -> IResult<&str, Token> {
         tag(">"),
         tag("("),
         tag(")"),
-     
+        tag("OR"),
+        tag("AND"),
+        tag("or"),
+        tag("and"),
     ))
     .parse(input)?;
 
-    let b: Token = a.1.into();
-    Ok((a.0, b))
+    Ok((a.0, Token::Other(a.1)))
 }
-//scan_token :
+
 pub fn scan_token(input: &str) -> IResult<&str, Token> {
     let a = alt((scan_float, scan_other, scan_name, scan_string)).parse(input.trim())?;
-    Ok((a.0.trim(),a.1))
+    Ok((a.0.trim(), a.1))
 }
 
 impl Token<'_> {
-    pub fn to_expr<'a>(&self, input: &'a str) -> IResult<&'a str, Box<Expr>> {
+    pub fn to_condition<'a>(&self, input: &'a str) -> IResult<&'a str, Box<Condition>> {
         match self {
-            Token::Number(n) => Ok((input, Box::new(Expr::Number(*n)))),
-            Token::String(f) => Ok((input, Box::new(Expr::String(f.clone())))),
-            Token::FieldName(a) => Ok((input, Box::new(Expr::Identifier(a.clone())))),
-            Token::Other(_) =>{
-                println!("erorr here");
+            Token::Number(n) => Ok((input, Box::new(Condition::Number(*n)))),
+            Token::String(f) => Ok((input, Box::new(Condition::String(f.clone())))),
+            Token::FieldName(a) => Ok((input, Box::new(Condition::Identifier(a.clone())))),
+            Token::Other(a) =>{
+                println!("je suis là here {a}");
                 Err(nom::Err::Error(Error::new(
                 input,
                 nom::error::ErrorKind::Digit,
